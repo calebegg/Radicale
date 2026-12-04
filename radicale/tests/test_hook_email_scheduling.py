@@ -1113,3 +1113,51 @@ class TestCalendarUserAddressSet(BaseTest):
         self._hrefs("/bob@example.com/", "bob@example.com")
         assert self._hrefs("/bob@example.com/", "jeff@example.com") == [
             "/bob%40example.com/"]
+
+
+class TestItipEmptyParamsSanitization:
+    """Empty parameters (e.g. CN= from DAVx5/ical4j) must not serialize as bare CN;."""
+
+    def test_empty_cn_on_attendee_and_organizer_is_stripped(self):
+        source = (
+            "BEGIN:VCALENDAR\r\n"
+            "VERSION:2.0\r\n"
+            "PRODID:-//Test//Test//EN\r\n"
+            "BEGIN:VEVENT\r\n"
+            "UID:empty-cn-1\r\n"
+            "DTSTAMP:20261204T000000Z\r\n"
+            "DTSTART:20261210T180000Z\r\n"
+            "DTEND:20261210T190000Z\r\n"
+            "SUMMARY:Test\r\n"
+            "ORGANIZER;CN=:mailto:jeff@example.com\r\n"
+            "ATTENDEE;CN=;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:carol@example.com\r\n"
+            "END:VEVENT\r\n"
+            "END:VCALENDAR\r\n"
+        )
+        itip = build_itip_ics(source, "REQUEST", "carol@example.com")
+        assert ";CN;" not in itip
+        assert ";CN=;" not in itip
+        assert "ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:carol@example.com" in itip
+        assert "ORGANIZER:mailto:jeff@example.com" in itip
+
+    def test_quoted_empty_cn_is_stripped_and_non_empty_cn_is_preserved(self):
+        source = (
+            "BEGIN:VCALENDAR\r\n"
+            "VERSION:2.0\r\n"
+            "PRODID:-//Test//Test//EN\r\n"
+            "BEGIN:VEVENT\r\n"
+            "UID:empty-cn-2\r\n"
+            "DTSTAMP:20261204T000000Z\r\n"
+            "DTSTART:20261210T180000Z\r\n"
+            "DTEND:20261210T190000Z\r\n"
+            "SUMMARY:Test\r\n"
+            'ORGANIZER;CN="Jeff":mailto:jeff@example.com\r\n'
+            'ATTENDEE;CN="";PARTSTAT=NEEDS-ACTION:mailto:carol@example.com\r\n'
+            "END:VEVENT\r\n"
+            "END:VCALENDAR\r\n"
+        )
+        itip = build_itip_ics(source, "REQUEST", "carol@example.com")
+        assert ";CN;" not in itip
+        assert ";CN=;" not in itip
+        assert "ORGANIZER;CN=Jeff:mailto:jeff@example.com" in itip
+        assert "ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:carol@example.com" in itip

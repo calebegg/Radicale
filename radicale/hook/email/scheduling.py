@@ -444,12 +444,30 @@ def plan_messages(old_ics: Optional[str], new_ics: Optional[str],
 
 
 def _strip_scheduling_params(line) -> None:
-    """Remove CalDAV server directives from a property line, in place."""
+    """Remove CalDAV server directives and empty/valueless params in place.
+
+    When clients such as DAVx5/ical4j emit an empty parameter (e.g.
+    ``ATTENDEE;CN=;PARTSTAT=NEEDS-ACTION:...``), vobject stores the
+    parameter name in ``singletonparams`` and re-serializes it without
+    an ``=`` sign (``ATTENDEE;CN;...``), which violates RFC 5545
+    section 3.1 and causes strict iMIP parsers (such as Gmail) to
+    reject the invite. Stripping valueless singletonparams and empty
+    parameter values prevents invalid output.
+    """
+    singleton = getattr(line, "singletonparams", None)
+    if singleton:
+        line.singletonparams = []
     params = getattr(line, "params", None)
     if not params:
         return
     for key in ("SCHEDULE-AGENT", "SCHEDULE-FORCE-SEND"):
         params.pop(key, None)
+    for key in list(params.keys()):
+        values = [v for v in (params.get(key) or []) if str(v).strip() != ""]
+        if values:
+            params[key] = values
+        else:
+            params.pop(key, None)
 
 
 def build_itip_ics(source_ics: str, method: str, recipient_email: str,
